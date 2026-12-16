@@ -1,0 +1,4 @@
+node_modules/
+data/sats.json
+_site/
+.DS_Store

@@ -1,0 +1,51 @@
+# Downloads fresh satellite data and publishes the app to GitHub Pages.
+# Runs on every push, twice a day, and whenever you press "Run workflow".
+name: Update data & deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3,15 * * *" # 03:17 and 15:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download latest satellite data
+        run: node scripts/build-data.mjs
+
+      - name: Stamp app version (so phones pick up new app files)
+        run: sed -i "s/satscope-v1/satscope-${GITHUB_SHA::8}/" sw.js
+
+      - name: Prepare site
+        run: |
+          mkdir _site
+          cp -r index.html manifest.webmanifest sw.js css js lib icons data _site/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
