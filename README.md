@@ -39,6 +39,8 @@ The screenshots show real data for 15,759 active satellites.
 
 ## How It Works
 
+![How SatScope gets and shows its data](docs/images/overview.svg)
+
 The app uses Two-Line Element (TLE) sets, which describe the orbit of each satellite. The app calculates the position of each satellite from these elements with the SGP4 orbit model. Because the calculation runs on the device, no internet connection is needed to show the satellites.
 
 A GitHub Actions workflow downloads new orbit data and catalog data from CelesTrak twice a day and publishes the app to GitHub Pages. When the phone is online, the app gets the new data automatically.
@@ -80,3 +82,7 @@ Then open http://localhost:8080 in a browser.
 ## License
 
 This project is available under the MIT License.
+
+## Author
+
+Fatima Tu Zahra, Electrical Engineering undergraduate, Namal University.
