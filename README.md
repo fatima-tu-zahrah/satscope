@@ -1,87 +1,76 @@
-# 🛰️ SatScope: Live Satellite Tracker
+# SatScope
 
-See **every active satellite in real time** (more than 10,000 of them) on a 3D globe or a flat 2D map.
-Tap any satellite to see where it is right now, when and where it was launched, which country owns it,
-and when it will next pass over you.
+SatScope is a mobile web application that shows the position of every active satellite in Earth orbit in real time. It works offline after the first use.
 
-**It works offline.** Positions are calculated on your phone from orbit data the app saves,
-so after you open it once with internet, you can use it with no connection.
+**Live app:** https://fatima-tu-zahrah.github.io/satscope/
+
+<!-- screenshots -->
 
 ## Features
 
-- 🌍 **3D globe and 2D map** (switch with the toggle). Drag to move, pinch to zoom.
-- 🛰️ **All active satellites**, coloured by type: Starlink, OneWeb, GPS/navigation, weather, Earth imaging, space stations and more.
-- 👆 **Tap a satellite** to see:
-  - Where it is now: which country or ocean it's over, latitude/longitude, altitude, speed
-  - Launch date and how long it has been in space, launch site, country/owner, launch ID
-  - Orbit type, height, time for one orbit, inclination, size
-  - Its orbit path and the area of Earth that can see it
-  - **Next passes over your location**
-- 🔎 **Search** by name (e.g. `ISS`, `HST`, `NOAA 19`) or NORAD ID.
-- 🎛️ **Filters** by type, orbit (LEO / MEO / GEO / HEO), country, or "only satellites above me right now".
-- 🌙 Day and night shading on the Earth.
-- 📴 **Offline**: installs to your home screen like a normal app.
-- 🔄 **Fresh data automatically**: GitHub downloads new orbit data twice a day, and the app picks it up whenever you're online.
+- Shows more than 10,000 active satellites on a 3D globe or a 2D world map.
+- Updates the position of each satellite every second.
+- Shows the details of a satellite when you tap it:
+  - Current position: the country or ocean below it, latitude and longitude, altitude and speed.
+  - Launch information: launch date, time in orbit, launch site, country or owner, and international designator.
+  - Orbit information: orbit type, altitude range, orbital period, inclination and radar size.
+  - The ground track of the orbit and the area of the Earth that can see the satellite.
+  - The next times the satellite passes over your location.
+- Search by satellite name or NORAD catalog number.
+- Filters by satellite type, orbit type, country or operator, and satellites above your location.
+- Day and night shading on the Earth.
+- Works offline. The satellite positions are calculated on the device.
+- Can be installed on an Android phone from the browser.
 
-## Put it on GitHub and your phone (about 5 minutes)
+## How to Use
 
-### 1. Create the repository
-1. Go to [github.com/new](https://github.com/new) and create a **public** repository, e.g. `satscope`.
-2. Upload the project files. Either:
-   - **Easy way:** on the new repo page click **"uploading an existing file"** and drag in *everything inside* the `sat-tracker` folder (including the `.github` folder; on a Mac press `Cmd + Shift + .` in Finder to see hidden folders). Then click **Commit changes**.
-   - **With git:**
-     ```bash
-     cd sat-tracker
-     git init
-     git add .
-     git commit -m "SatScope satellite tracker"
-     git branch -M main
-     git remote add origin https://github.com/YOUR-USERNAME/satscope.git
-     git push -u origin main
-     ```
+1. Open the live app link in Google Chrome on your phone.
+2. Open the browser menu and select **Install app** or **Add to Home screen**.
+3. Open the app once while connected to the internet. The app saves the data for offline use.
+4. Drag the map to move it. Use two fingers to zoom.
+5. Tap a satellite to see its details.
+6. Use the location button to show your position and to calculate passes over you.
 
-### 2. Turn on GitHub Pages
-1. In your repo, open **Settings → Pages**.
-2. Under **Build and deployment → Source**, choose **GitHub Actions**.
+## How It Works
 
-### 3. Run it once
-1. Open the **Actions** tab, click **"Update data & deploy"**, then **Run workflow**.
-2. Wait about a minute for the green tick. Your app is now live at
-   **`https://YOUR-USERNAME.github.io/satscope/`**
+The app uses Two-Line Element (TLE) sets, which describe the orbit of each satellite. The app calculates the position of each satellite from these elements with the SGP4 orbit model. Because the calculation runs on the device, no internet connection is needed to show the satellites.
 
-### 4. Install on your Android phone
-1. Open that link in **Chrome** on your phone.
-2. Tap **⋮ → Install app** (or "Add to Home screen"). You can also use the **Install app** button in the app's Filters panel.
-3. Open it once with internet so it saves the satellite data. After that it **works offline**.
+A GitHub Actions workflow downloads new orbit data and catalog data from CelesTrak twice a day and publishes the app to GitHub Pages. When the phone is online, the app gets the new data automatically.
 
-> **Want a real APK file?** Go to [pwabuilder.com](https://www.pwabuilder.com), paste your app's link, and choose **Android → Generate package**. You get an APK you can install or put on the Play Store.
+The accuracy of the positions decreases slowly as the data gets older. The app shows the age of the data and gives a warning when the data is more than seven days old.
 
-## How it works
+## Project Structure
 
-| Part | What it does |
+| File | Purpose |
 | --- | --- |
-| `scripts/build-data.mjs` | Downloads orbit data (TLEs) and the satellite catalog from [CelesTrak](https://celestrak.org) and combines them into `data/sats.json` |
-| `.github/workflows/deploy.yml` | Runs that script twice a day and publishes the site to GitHub Pages |
-| `js/worker.js` | Calculates every satellite's position each second (SGP4 orbit model) in the background |
-| `js/app.js` | Draws the globe/map, handles taps, search, filters and the details panel |
-| `js/catalog.js` | Turns catalog codes into names (countries, launch sites, status) |
-| `sw.js` | Service worker that saves the app and the data on your phone for offline use |
+| `index.html` | Main page of the app |
+| `css/style.css` | Styles |
+| `js/app.js` | Map drawing, user input, search, filters and the details panel |
+| `js/worker.js` | Calculates the positions of all satellites in a background thread |
+| `js/catalog.js` | Converts catalog codes into country names, launch site names and status text |
+| `sw.js` | Service worker that stores the app and the data for offline use |
+| `manifest.webmanifest` | Settings for installing the app on a phone |
+| `scripts/build-data.mjs` | Downloads and prepares the satellite data |
+| `.github/workflows/deploy.yml` | Updates the data and publishes the app |
 
-**Accuracy:** positions are very accurate with fresh data and drift slowly as the data ages
-(about a few km per day for low satellites). The app shows how old the data is and warns you after a week.
+## Run Locally
 
-## Run it on your computer
+Node.js 18 or later is required.
 
 ```bash
-node scripts/build-data.mjs     # download the latest data (needs Node 18+)
-python3 -m http.server 8080     # or: npx serve .
+node scripts/build-data.mjs
+python3 -m http.server 8080
 ```
-Then open http://localhost:8080.
 
-## Credits
+Then open http://localhost:8080 in a browser.
 
-- Orbit data and satellite catalog: [CelesTrak](https://celestrak.org) (Dr. T.S. Kelso)
-- Orbit maths: [satellite.js](https://github.com/shashwatak/satellite-js)
-- Maps: [d3-geo](https://github.com/d3/d3-geo), [topojson](https://github.com/topojson/topojson-client), [Natural Earth](https://www.naturalearthdata.com/) via [world-atlas](https://github.com/topojson/world-atlas)
+## Data Sources and Libraries
 
-MIT License
+- Orbit data and satellite catalog: [CelesTrak](https://celestrak.org)
+- Orbit calculation: [satellite.js](https://github.com/shashwatak/satellite-js)
+- Map projection: [d3-geo](https://github.com/d3/d3-geo) and [topojson-client](https://github.com/topojson/topojson-client)
+- Map data: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas)
+
+## License
+
+This project is available under the MIT License.
