@@ -4,7 +4,13 @@ SatScope is a mobile web application that shows the position of every active sat
 
 **Live app:** https://fatima-tu-zahrah.github.io/satscope/
 
-<!-- screenshots -->
+## Screenshots
+
+| 3D globe | Satellite details | Launch information | 2D map | Filters |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/globe.png" width="170" alt="3D globe with all active satellites"> | <img src="docs/screenshots/details-live.png" width="170" alt="Live position of the ISS"> | <img src="docs/screenshots/details-launch.png" width="170" alt="Launch information of the ISS"> | <img src="docs/screenshots/map-2d.png" width="170" alt="2D world map"> | <img src="docs/screenshots/filters.png" width="170" alt="Filters panel"> |
+
+The screenshots show real data for 15,759 active satellites.
 
 ## Features
 
