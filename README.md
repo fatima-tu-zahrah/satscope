@@ -1,10 +1,10 @@
-# SatScope
+# SatScope Zahra
 
 SatScope is a mobile web application that shows the position of every active satellite in Earth orbit in real time. It works offline after the first use.
 
 **Live app:** https://fatima-tu-zahrah.github.io/satscope/
 
-**Current version:** SatScope 2.0 "Horizon" (December 2026): exact rise and set times, a rough margin for each pass, and support for satellites with 6-digit catalog numbers.
+**Current version:** SatScope Zahra 2.0 (December 2026): exact rise and set times, a rough margin for each pass, and support for satellites with 6-digit catalog numbers.
 
 ## Screenshots
 
