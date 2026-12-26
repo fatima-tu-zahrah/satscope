@@ -5,7 +5,7 @@
 
 const $ = (id) => document.getElementById(id);
 const RAD = Math.PI / 180, DEG = 180 / Math.PI, RE = 6371;
-const CELESTRAK_TLE = "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle";
+const CELESTRAK_GP = "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json";
 
 const canvas = $("map");
 const ctx = canvas.getContext("2d");
@@ -67,29 +67,22 @@ function placeName(lon, lat) {
 async function fetchData(fresh) {
   const q = fresh ? "?fresh=" + Date.now() : "";
   try {
-    const r = await fetch("data/sats.json" + q);
+    const r = await fetch("data/gp.json" + q);
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     return { updated: j.updated, source: "CelesTrak (via this app)", rows: j.sats };
   } catch (e) {
     // No bundled data (e.g. running locally): try CelesTrak directly.
-    const r = await fetch(CELESTRAK_TLE + (fresh ? "&_=" + Date.now() : ""));
+    const r = await fetch(CELESTRAK_GP + (fresh ? "&_=" + Date.now() : ""));
     if (!r.ok) throw new Error("No satellite data available");
-    const lines = (await r.text()).split(/\r?\n/).filter((l) => l.trim());
-    const rows = [];
-    for (let i = 0; i + 2 < lines.length + 1; i++) {
-      if (lines[i + 1]?.startsWith("1 ") && lines[i + 2]?.startsWith("2 ")) {
-        rows.push([lines[i].trim(), parseInt(lines[i + 1].slice(2, 7), 10), lines[i + 1], lines[i + 2]]);
-        i += 2;
-      }
-    }
+    const rows = (await r.json()).map((o) => [o.OBJECT_NAME, +o.NORAD_CAT_ID, ommToElements(o), o.OBJECT_ID]);
     return { updated: r.headers.get("date") || new Date().toISOString(), source: "CelesTrak (direct)", rows };
   }
 }
 
 function toSat(r) {
-  const [name, id, l1, l2, intl, type, ops, owner, launch, site, period, inc, apo, peri, rcs] = r;
-  return { name, id, l1, l2, intl, type, ops, owner, launch, site, period, inc, apo, peri, rcs, group: groupOf(name), orbit: "LEO" };
+  const [name, id, el, intl, type, ops, owner, launch, site, period, inc, apo, peri, rcs] = r;
+  return { name, id, el, epoch: epochToMs(el[0]), intl, type, ops, owner, launch, site, period, inc, apo, peri, rcs, group: groupOf(name), orbit: "LEO" };
 }
 
 let worker, ready = false, busy = false;
@@ -103,8 +96,8 @@ function startWorker() {
       if (m.type === "ready") {
         S.info = m.info;
         S.sats.forEach((s, i) => {
-          const per = m.info[i * 4], ecc = m.info[i * 4 + 1];
-          s.periodCalc = per; s.ecc = ecc; s.incCalc = m.info[i * 4 + 2]; s.epoch = m.info[i * 4 + 3] * 1e6;
+          const per = m.info[i * 3], ecc = m.info[i * 3 + 1];
+          s.periodCalc = per; s.ecc = ecc; s.incCalc = m.info[i * 3 + 2];
           s.orbit = ecc >= 0.25 || per > 1500 ? "HEO" : per < 128 ? "LEO" : per > 1380 ? "GEO" : "MEO";
         });
         ready = true;
@@ -117,7 +110,7 @@ function startWorker() {
         onPositions();
       }
     };
-    worker.postMessage({ type: "init", tles: S.sats.map((s) => [s.l1, s.l2]) });
+    worker.postMessage({ type: "init", orbits: S.sats.map((s) => [s.id, s.el]) });
   });
 }
 function sendObserver() { worker?.postMessage({ type: "observer", observer: S.observer }); }
@@ -553,7 +546,7 @@ $("btnPath").onclick = () => {
 let selRec = null, selRecId = null;
 function recFor(i) {
   const s = S.sats[i];
-  if (selRecId !== s.id) { selRec = satellite.twoline2satrec(s.l1, s.l2); selRecId = s.id; }
+  if (selRecId !== s.id) { selRec = elementsToSatrec(s.id, s.el); selRecId = s.id; }
   return selRec;
 }
 function geoAt(rec, date) {
@@ -590,38 +583,27 @@ function computePasses() {
   }
   const s = S.sats[S.sel], rec = recFor(S.sel);
   const obs = { latitude: S.observer.lat * RAD, longitude: S.observer.lon * RAD, height: (S.observer.alt || 0) / 1000 };
-  const elev = (t) => {
-    const date = new Date(t);
-    const pv = satellite.propagate(rec, date);
-    if (!pv || !pv.position || isNaN(pv.position.x)) return -90;
-    const look = satellite.ecfToLookAngles(obs, satellite.eciToEcf(pv.position, satellite.gstime(date)));
-    return look.elevation * DEG;
-  };
   const now = Date.now();
   if ((s.periodCalc || 0) > 600) {
-    const e = elev(now);
+    const e = elevationAt(rec, obs, now);
     el.innerHTML = `<div>Seen from you</div><div>${e > 0 ? `Above your horizon (${e.toFixed(0)}° up)` : "Below your horizon right now"}</div>`;
     return;
   }
-  const step = 20000, end = now + 48 * 3600000, passes = [];
-  let prev = elev(now), rise = prev > 0 ? now : null, maxE = prev, maxT = now;
-  for (let t = now + step; t < end && passes.length < 3; t += step) {
-    const e = elev(t);
-    if (e > 0 && prev <= 0) { rise = t; maxE = e; maxT = t; }
-    if (e > 0 && e > maxE) { maxE = e; maxT = t; }
-    if (e <= 0 && prev > 0 && rise != null) {
-      if (maxE >= 10) passes.push({ rise, set: t, maxE, maxT });
-      rise = null; maxE = -90;
-    }
-    prev = e;
-  }
-  const fmt = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const passes = findPasses(rec, obs, now);
+  const day = (t) => new Date(t).toLocaleDateString(undefined, { weekday: "short" });
+  const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const margins = passes.map((p) => passMarginSeconds((p.rise - s.epoch) / 86400000, s.periodCalc));
   el.innerHTML = `<div>Next passes over you<br><small class="muted">higher than 10°</small></div><div>${
     passes.length
-      ? passes.map((p) => `${fmt(p.rise)} · up to ${p.maxE.toFixed(0)}° · ${Math.round((p.set - p.rise) / 60000)} min`).join("<br>")
+      ? passes.map((p, i) => `<span class="pass">${p.rise <= now ? "<b>Now</b>, since" : day(p.rise)} <b>${clock(p.rise)}</b>${margins[i] ? ` <span class="margin">± ${margins[i]} s</span>` : ""}`
+        + `<br><small class="muted">sets ${clock(p.set)} · up to ${p.maxE.toFixed(0)}°<br>lasts ${fmtPass(p.set - p.rise)}</small></span>`).join("")
+        + `<small class="muted">${margins.some(Boolean)
+          ? "± is a rough estimate from the age of the orbit data, not a guarantee. It can be larger if the satellite changes its orbit."
+          : s.periodCalc < 128 ? "The orbit data is too old to estimate how exact these times are." : "No accuracy estimate for this type of orbit."}</small>`
       : "None in the next 48 hours"
   }</div>`;
 }
+const fmtPass = (ms) => { const sec = Math.round(ms / 1000); return `${Math.floor(sec / 60)} min ${sec % 60} s`; };
 
 function renderDetails() {
   const i = S.sel, s = S.sats[i];
@@ -629,7 +611,7 @@ function renderDetails() {
   $("dName").textContent = s.name;
   $("dSub").innerHTML = `<span style="color:${s.group.color}">●</span> ${esc(s.group.label)} · NORAD ${s.id}`;
   $("lnkMore").href = `https://www.n2yo.com/satellite/?s=${s.id}`;
-  const intl = s.intl || intlFromTLE(s.l1);
+  const intl = s.intl;
   const ip = /^(\d{4})-(\d{3})(\w+)$/.exec(intl || "");
   const launchYear = ip ? ip[1] : null;
   const per = s.period || s.periodCalc;
@@ -668,7 +650,7 @@ function renderDetails() {
     <div class="card"><h4>Orbit data</h4><div class="kv">${rows([
       ["Data age", `${age < 1 ? Math.max(1, Math.round(age * 24)) + " hours" : age.toFixed(1) + " days"} old${age > 7 ? ' <span class="warn">· connect to refresh</span>' : ""}`],
     ])}</div>
-    <div class="tle">${esc(s.l1)}\n${esc(s.l2)}</div></div>
+    <div class="tle">${esc(OMM_FIELDS.map((k, n) => `${k.padEnd(18)}${s.el[n]}`).join("\n"))}</div></div>
     ${s.owner ? "" : `<p class="muted small">More details (launch date, site, country) are added by the app's daily data update on GitHub.</p>`}
   `;
   updateLive();
@@ -846,11 +828,6 @@ function incText(i) {
   if (i > 80 && i < 100) return "polar orbit: passes over the whole Earth";
   if (i > 90) return "retrograde orbit";
   return `covers latitudes up to ${i.toFixed(0)}° N and S`;
-}
-function intlFromTLE(l1) {
-  const yy = +l1.slice(9, 11), rest = l1.slice(11, 17).trim();
-  if (isNaN(yy) || !rest) return "";
-  return `${yy < 57 ? 2000 + yy : 1900 + yy}-${rest.slice(0, 3)}${rest.slice(3)}`;
 }
 let toastT;
 function toast(msg) {

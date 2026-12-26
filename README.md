@@ -4,6 +4,8 @@ SatScope is a mobile web application that shows the position of every active sat
 
 **Live app:** https://fatima-tu-zahrah.github.io/satscope/
 
+**Current version:** SatScope 2.0 "Horizon" (December 2026): exact rise and set times, a rough margin for each pass, and support for satellites with 6-digit catalog numbers.
+
 ## Screenshots
 
 | 3D globe | Satellite details | Launch information | 2D map | Filters |
@@ -21,7 +23,7 @@ The screenshots show real data for 15,759 active satellites.
   - Launch information: launch date, time in orbit, launch site, country or owner, and international designator.
   - Orbit information: orbit type, altitude range, orbital period, inclination and radar size.
   - The ground track of the orbit and the area of the Earth that can see the satellite.
-  - The next times the satellite passes over your location.
+  - The next times the satellite passes over your location, to the second, with a rough margin based on the age of the orbit data.
 - Search by satellite name or NORAD catalog number.
 - Filters by satellite type, orbit type, country or operator, and satellites above your location.
 - Day and night shading on the Earth.
@@ -41,11 +43,17 @@ The screenshots show real data for 15,759 active satellites.
 
 ![How SatScope gets and shows its data](docs/images/overview.svg)
 
-The app uses Two-Line Element (TLE) sets, which describe the orbit of each satellite. The app calculates the position of each satellite from these elements with the SGP4 orbit model. Because the calculation runs on the device, no internet connection is needed to show the satellites.
+The app uses orbital elements in the OMM format, which describe the orbit of each satellite. OMM replaces the older Two-Line Element (TLE) format, which cannot hold the 6-digit catalog numbers given to satellites since July 2026. The app calculates the position of each satellite from these elements with the SGP4 orbit model. Because the calculation runs on the device, no internet connection is needed to show the satellites.
 
 A GitHub Actions workflow downloads new orbit data and catalog data from CelesTrak twice a day and publishes the app to GitHub Pages. When the phone is online, the app gets the new data automatically.
 
 The accuracy of the positions decreases slowly as the data gets older. The app shows the age of the data and gives a warning when the data is more than seven days old.
+
+### Pass Times
+
+Rise and set times are the moments when the satellite crosses the geometric horizon (0°). They agree with the [Skyfield](https://rhodesmill.org/skyfield/) library within 0.25 seconds for the same orbit data. Hills, buildings and the bending of light near the horizon are not included.
+
+The "±" margin is a rough estimate, not a guarantee. It is three times the median error that [one study of Starlink satellites](https://arxiv.org/abs/2605.19850) found for orbit data of the same age. It does not cover satellites that change their orbit, and it is shown only for low Earth orbit and data up to seven days old.
 
 ## Project Structure
 
@@ -55,10 +63,12 @@ The accuracy of the positions decreases slowly as the data gets older. The app s
 | `css/style.css` | Styles |
 | `js/app.js` | Map drawing, user input, search, filters and the details panel |
 | `js/worker.js` | Calculates the positions of all satellites in a background thread |
+| `js/orbit.js` | Reads the orbital elements, finds passes and estimates their margin |
 | `js/catalog.js` | Converts catalog codes into country names, launch site names and status text |
 | `sw.js` | Service worker that stores the app and the data for offline use |
 | `manifest.webmanifest` | Settings for installing the app on a phone |
 | `scripts/build-data.mjs` | Downloads and prepares the satellite data |
+| `test/` | Checks the pass times against reference values from Skyfield |
 | `.github/workflows/deploy.yml` | Updates the data and publishes the app |
 
 ## Run Locally
@@ -71,6 +81,12 @@ python3 -m http.server 8080
 ```
 
 Then open http://localhost:8080 in a browser.
+
+To run the tests:
+
+```bash
+node --test
+```
 
 ## Data Sources and Libraries
 

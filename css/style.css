@@ -108,3 +108,5 @@ select { width: 100%; padding: 10px; border-radius: 10px; background: rgba(20,26
 .splash p { color: var(--muted); max-width: 300px; }
 @keyframes pulse { 50% { opacity: .4; } }
 .splash.hide { opacity: 0; pointer-events: none; }
+.pass { display: block; margin-bottom: 10px; }
+.margin { color: #ffd166; white-space: nowrap; }

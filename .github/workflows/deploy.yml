@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Run tests
+        run: node --test
+
       - name: Download latest satellite data
         run: node scripts/build-data.mjs
 

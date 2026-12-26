@@ -1,14 +1,17 @@
-// Downloads the latest satellite data from CelesTrak and writes data/sats.json.
+// Downloads the latest satellite data from CelesTrak and writes data/gp.json.
 // Runs automatically on GitHub (see .github/workflows/deploy.yml).
 // You can also run it yourself:  node scripts/build-data.mjs
 //
 // Sources (public, free):
-//   Orbits  : https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle
+//   Orbits  : https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv
 //   Catalog : https://celestrak.org/pub/satcat.csv
 
 import { writeFile, mkdir } from "node:fs/promises";
+import orbit from "../js/orbit.js";
+const { OMM_FIELDS } = orbit;
 
-const TLE_URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle";
+// CSV (an OMM format), not TLE: CelesTrak has no TLE for satellites numbered 100000 and up.
+const ORBITS_URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv";
 const SATCAT_URL = "https://celestrak.org/pub/satcat.csv";
 const HEADERS = { "User-Agent": "sat-tracker-pwa (GitHub Actions data refresh)" };
 
@@ -24,18 +27,6 @@ async function get(url) {
       await new Promise((r) => setTimeout(r, 5000 * attempt));
     }
   }
-}
-
-function parseTLE(text) {
-  const lines = text.split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
-  const out = [];
-  for (let i = 0; i + 2 < lines.length + 1; i++) {
-    if (lines[i + 1]?.startsWith("1 ") && lines[i + 2]?.startsWith("2 ")) {
-      out.push({ name: lines[i].trim(), l1: lines[i + 1], l2: lines[i + 2] });
-      i += 2;
-    }
-  }
-  return out;
 }
 
 // Small CSV parser that understands quoted fields.
@@ -59,12 +50,24 @@ function parseCSV(text) {
   return rows;
 }
 
+// One object per satellite. "el" follows OMM_FIELDS in js/orbit.js.
+function parseOrbits(text) {
+  const rows = parseCSV(text);
+  const h = rows[0].map((s) => s.trim());
+  const col = (n) => { const i = h.indexOf(n); if (i < 0) throw new Error(`Orbit data has no ${n} column`); return i; };
+  const name = col("OBJECT_NAME"), id = col("NORAD_CAT_ID"), intl = col("OBJECT_ID"), fields = OMM_FIELDS.map(col);
+  return rows.slice(1).filter((r) => r.length === h.length).map((r) => ({
+    name: r[name].trim(), id: +r[id], intl: r[intl],
+    el: fields.map((c, i) => (OMM_FIELDS[i] === "EPOCH" ? r[c] : +r[c])),
+  })).filter((o) => o.id > 0 && o.el[0] && o.el.slice(1).every(Number.isFinite));
+}
+
 const num = (v) => (v === "" || v == null || isNaN(+v) ? null : +v);
 
 console.log("Downloading orbits…");
-const tles = parseTLE(await get(TLE_URL));
-console.log(`  ${tles.length} active satellites`);
-if (tles.length < 1000) throw new Error("Too few satellites, refusing to publish (source may be down).");
+const orbits = parseOrbits(await get(ORBITS_URL));
+console.log(`  ${orbits.length} active satellites, highest catalog number ${orbits.reduce((m, o) => Math.max(m, o.id), 0)}`);
+if (orbits.length < 1000) throw new Error("Too few satellites, refusing to publish (source may be down).");
 
 let catalog = new Map();
 try {
@@ -95,15 +98,14 @@ try {
 }
 
 // Compact format: one array per satellite
-// [name, noradId, line1, line2, intlDesignator, objectType, opsStatus, owner,
+// [name, noradId, elements, intlDesignator, objectType, opsStatus, owner,
 //  launchDate, launchSite, periodMin, inclinationDeg, apogeeKm, perigeeKm, rcsM2]
-const sats = tles.map(({ name, l1, l2 }) => {
-  const id = parseInt(l1.slice(2, 7), 10) || 0;
-  const c = cat(id) || [];
-  return [name, id, l1, l2, ...c];
+const sats = orbits.map(({ name, id, intl, el }) => {
+  const c = cat(id) || [intl];
+  return [name, id, el, ...c];
 });
 
 await mkdir(new URL("../data/", import.meta.url), { recursive: true });
 const out = { updated: new Date().toISOString(), source: "CelesTrak", count: sats.length, sats };
-await writeFile(new URL("../data/sats.json", import.meta.url), JSON.stringify(out));
-console.log(`Wrote data/sats.json (${sats.length} satellites)`);
+await writeFile(new URL("../data/gp.json", import.meta.url), JSON.stringify(out));
+console.log(`Wrote data/gp.json (${sats.length} satellites)`);

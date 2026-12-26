@@ -6,7 +6,7 @@ const SHELL = `shell-${VERSION}`;
 const DATA = "satscope-data";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/style.css",
-  "js/app.js", "js/catalog.js", "js/worker.js",
+  "js/app.js", "js/orbit.js", "js/catalog.js", "js/worker.js",
   "lib/d3-array.min.js", "lib/d3-geo.min.js", "lib/topojson-client.min.js",
   "lib/satellite.min.js", "lib/countries-110m.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",
@@ -15,12 +15,15 @@ const FILES = [
 self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
     await (await caches.open(SHELL)).addAll(FILES);
-    // Save the satellite data too, so the very next launch works offline.
-    try {
-      const url = new URL("data/sats.json", self.registration.scope).toString();
-      const res = await fetch(url, { cache: "no-store" });
-      if (res.ok) await (await caches.open(DATA)).put(url, res);
-    } catch {}
+    // Save the satellite data too, so the very next launch works offline. If the network
+    // drops here the install fails, the old version keeps working, and it is tried again later.
+    const url = new URL("data/gp.json", self.registration.scope).toString();
+    const res = await fetch(url, { cache: "no-store" });
+    if (res.ok) {
+      const data = await caches.open(DATA);
+      await data.put(url, res);
+      await data.delete(new URL("data/sats.json", self.registration.scope).toString()); // old format
+    }
     await self.skipWaiting();
   })());
 });
@@ -32,7 +35,7 @@ self.addEventListener("activate", (e) => {
   })());
 });
 
-const isData = (url) => url.pathname.endsWith("/data/sats.json") || url.hostname === "celestrak.org";
+const isData = (url) => url.pathname.endsWith("/data/gp.json") || url.hostname === "celestrak.org";
 const dataKey = (url) => {
   const u = new URL(url);
   u.searchParams.delete("fresh"); u.searchParams.delete("_");
